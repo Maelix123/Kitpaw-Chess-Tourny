@@ -938,6 +938,74 @@
     };
   }
 
+  /**
+   * Compute rich per-player profile stats: White/Black score split, current win streak,
+   * form array in round order, bye round, and full 6-match schedule list.
+   */
+  function computePlayerProfile(state, player) {
+    let whitePts = 0;
+    let whitePlayed = 0;
+    let blackPts = 0;
+    let blackPlayed = 0;
+    let byeRound = null;
+    const schedule = [];
+    const form = [];
+
+    Data.ROUNDS.forEach(function (r) {
+      if (r.bye === player) {
+        byeRound = r.round;
+        return;
+      }
+      r.matches.forEach(function (m) {
+        if (m.white !== player && m.black !== player) return;
+        const entry = state.matches[m.id] || { result: null, url: '', pgn: '' };
+        const color = m.white === player ? 'white' : 'black';
+        const opponent = color === 'white' ? m.black : m.white;
+        const score = getMatchPointsForPlayer(m, entry.result, player);
+
+        if (score !== null) {
+          if (color === 'white') {
+            whitePlayed++;
+            whitePts += score;
+          } else {
+            blackPlayed++;
+            blackPts += score;
+          }
+          form.push(score === 1 ? 'W' : score === 0.5 ? 'D' : 'L');
+        }
+
+        schedule.push({
+          matchId: m.id,
+          round: r.round,
+          color: color,
+          opponent: opponent,
+          result: entry.result,
+          score: score,
+          url: entry.url || '',
+          pgn: entry.pgn || '',
+        });
+      });
+    });
+
+    let winStreak = 0;
+    for (let i = form.length - 1; i >= 0; i--) {
+      if (form[i] === 'W') winStreak++;
+      else break;
+    }
+
+    return {
+      player: player,
+      byeRound: byeRound,
+      whitePts: whitePts,
+      whitePlayed: whitePlayed,
+      blackPts: blackPts,
+      blackPlayed: blackPlayed,
+      form: form,
+      winStreak: winStreak,
+      schedule: schedule,
+    };
+  }
+
   const exported = {
     MAX_EDITORS: MAX_EDITORS,
     DEFAULT_EDITORS: DEFAULT_EDITORS,
@@ -963,6 +1031,7 @@
     normalizeState: normalizeState,
     buildCrosstable: buildCrosstable,
     computeStandings: computeStandings,
+    computePlayerProfile: computePlayerProfile,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

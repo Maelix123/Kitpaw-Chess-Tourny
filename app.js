@@ -7,6 +7,7 @@
   const Cloud = window.ChessTourneyCloud;
   const STORAGE_KEY = 'chess_tournament_7p_v1';
   const SESSION_KEY = 'chess_tournament_session_code_v1';
+  const SOUND_KEY = 'chess_tournament_sound_v1';
   const IS_CLOUD = Cloud && Cloud.isConfigured();
   const IS_LOCAL_ENV =
     window.location.protocol === 'file:' ||
@@ -27,7 +28,12 @@
   let openRuleIds = new Set(Data.RULES.map(function (r) { return r.id; }));
   let openDrawerMatchIds = new Set();
   let modalMatchId = null;
+  let profileModalPlayer = null;
   let watchState = null; // { matchId, parsedPgn, ply, flipped, timerId }
+  let soundEnabled = loadSoundPref();
+  let audioCtx = null;
+  let prevCompletedCount = 0;
+  let knightClicks = 0;
   let syncFetchedGames = [];
   let syncPendingCandidates = [];
   let syncSelectedIds = new Set();
@@ -49,9 +55,14 @@
   const elPodiumStage = document.getElementById('podium-stage');
   const elSessionBadge = document.getElementById('session-badge');
   const elBtnAccess = document.getElementById('btn-access');
+  const elBtnSound = document.getElementById('btn-sound');
   const elBtnReset = document.getElementById('btn-reset');
   const elBtnGoMatches = document.getElementById('btn-go-matches');
   const elBtnSyncChessCom = document.getElementById('btn-sync-chesscom');
+
+  const elProfileModalBackdrop = document.getElementById('profile-modal-backdrop');
+  const elProfileModalHead = document.getElementById('profile-modal-head');
+  const elProfileModalBody = document.getElementById('profile-modal-body');
 
   const elSyncModalBackdrop = document.getElementById('sync-modal-backdrop');
   const elSyncModalStatus = document.getElementById('sync-modal-status');
@@ -244,12 +255,158 @@
     }
   }
 
+  function loadSoundPref() {
+    try {
+      const saved = window.localStorage.getItem(SOUND_KEY);
+      return saved === null ? true : saved === '1';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function renderSoundButton() {
+    if (!elBtnSound) return;
+    elBtnSound.textContent = soundEnabled ? '🔊' : '🔇';
+    elBtnSound.classList.toggle('is-muted', !soundEnabled);
+    elBtnSound.title = soundEnabled ? 'Mute chess sounds' : 'Unmute chess sounds';
+  }
+
+  function playChessSound(kind) {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+
+      if (kind === 'move' || kind === 'capture') {
+        // Tactile wooden chess piece thock
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const startFreq = kind === 'capture' ? 210 : 320;
+        const endFreq = kind === 'capture' ? 68 : 110;
+        osc.frequency.setValueAtTime(startFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.065);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+        return;
+      }
+
+      if (kind === 'check') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+        return;
+      }
+
+      if (kind === 'win' || kind === 'draw' || kind === 'fanfare') {
+        const notes =
+          kind === 'fanfare'
+            ? [523.25, 659.25, 783.99, 1046.5]
+            : kind === 'win'
+            ? [440, 554.37]
+            : [392, 392];
+        notes.forEach(function (freq, i) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const t = now + i * 0.085;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.1, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + 0.25);
+        });
+      }
+    } catch (_) {
+      // Ignore audio errors on restricted devices
+    }
+  }
+
+  function launchConfetti() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.className = 'confetti-canvas';
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      canvas.remove();
+      return;
+    }
+
+    const palette = ['#81b64c', '#a3d160', '#eeeed2', '#e7be67', '#ffffff'];
+    const pieces = [];
+    for (let i = 0; i < 90; i++) {
+      pieces.push({
+        x: canvas.width * (0.15 + Math.random() * 0.7),
+        y: -15 - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 3 + Math.random() * 4.5,
+        size: 5 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.22,
+        color: palette[i % palette.length],
+      });
+    }
+
+    const start = performance.now();
+    function tick(now) {
+      const elapsed = now - start;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const alpha = elapsed > 1600 ? Math.max(0, 1 - (elapsed - 1600) / 700) : 1;
+      ctx.globalAlpha = alpha;
+      pieces.forEach(function (p) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08;
+        p.rot += p.vrot;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        ctx.restore();
+      });
+      if (elapsed < 2300) {
+        window.requestAnimationFrame(tick);
+      } else {
+        canvas.remove();
+      }
+    }
+    window.requestAnimationFrame(tick);
+  }
+
   function setMatchResult(matchId, result) {
     if (!canEdit()) return;
     if (!Engine.MATCH_BY_ID[matchId]) return;
     state.matches[matchId].result = result;
     if (!result) {
       state.matches[matchId].synced = false;
+      playChessSound('move');
+    } else if (result === '0.5-0.5') {
+      playChessSound('draw');
+    } else {
+      playChessSound('win');
     }
     saveState();
     renderAll();
@@ -413,6 +570,7 @@
       elLocalSetupBox.hidden = IS_CLOUD || !IS_LOCAL_ENV;
       elAccessModalBackdrop.hidden = true;
       elSyncModalBackdrop.hidden = true;
+      elProfileModalBackdrop.hidden = true;
       elMatchModalBackdrop.hidden = true;
       elResetModalBackdrop.hidden = true;
       sliderInitialized = false;
@@ -505,7 +663,25 @@
     displayOrder.forEach(function (slot) {
       if (!slot.row) return;
       const r = slot.row;
+      const prof = Engine.computePlayerProfile(state, r.player);
       const card = el('div', 'podium-card ' + slot.cls);
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      card.title = 'Click to view ' + r.player + "'s profile & matches";
+      card.addEventListener('click', function () {
+        openProfileModal(r.player);
+      });
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openProfileModal(r.player);
+        }
+      });
+
+      if (slot.cls === 'is-first' && r.points > 0) {
+        card.appendChild(el('span', 'podium-crown', '♛'));
+      }
+
       const rankText = r.isTiedRank ? 'T-' + r.rank : '#' + r.rank;
       card.appendChild(el('span', 'podium-place', rankText));
 
@@ -518,7 +694,13 @@
         card.appendChild(img);
       }
 
-      card.appendChild(el('span', 'podium-name', r.player));
+      const nameRow = el('span', 'podium-name', r.player);
+      if (prof.winStreak >= 2) {
+        const streak = el('span', 'streak-badge', '🔥' + prof.winStreak);
+        streak.title = prof.winStreak + '-game win streak';
+        nameRow.appendChild(streak);
+      }
+      card.appendChild(nameRow);
       card.appendChild(
         el('span', 'podium-pts', Engine.formatPoints(r.points) + (r.points === 1 ? ' pt' : ' pts'))
       );
@@ -578,11 +760,23 @@
       tr.appendChild(tdRank);
 
       const tdPlayer = el('td', 'c-player');
-      const pInline = el('span', 'player-inline');
+      const pProf = Engine.computePlayerProfile(state, row.player);
+      const pBtn = el('button', 'player-name-btn');
+      pBtn.type = 'button';
+      pBtn.title = 'View ' + row.player + "'s profile & schedule";
+      pBtn.addEventListener('click', function () {
+        openProfileModal(row.player);
+      });
       const pAv = makeAvatar(row.player, 'avatar-md');
-      if (pAv) pInline.appendChild(pAv);
+      if (pAv) pBtn.appendChild(pAv);
       const pText = el('span', 'player-text-stack');
-      pText.appendChild(el('span', 'player-main-name', row.player));
+      const pMain = el('span', 'player-main-name', row.player);
+      if (pProf.winStreak >= 2) {
+        const sBadge = el('span', 'streak-badge', '🔥' + pProf.winStreak);
+        sBadge.title = pProf.winStreak + '-game win streak';
+        pMain.appendChild(sBadge);
+      }
+      pText.appendChild(pMain);
       pText.appendChild(
         el(
           'span',
@@ -590,8 +784,8 @@
           row.played + 'P · ' + row.wins + 'W-' + row.draws + 'D-' + row.losses + 'L'
         )
       );
-      pInline.appendChild(pText);
-      tdPlayer.appendChild(pInline);
+      pBtn.appendChild(pText);
+      tdPlayer.appendChild(pBtn);
       tr.appendChild(tdPlayer);
       tr.appendChild(el('td', 'c-stat', row.played));
       tr.appendChild(el('td', 'c-stat', row.wins));
@@ -1394,6 +1588,7 @@
       makeNavBtn('◀', 'Previous move (Left Arrow)', watchState.ply === 0, function () {
         stopWatchAutoplay();
         watchState.ply = Math.max(0, watchState.ply - 1);
+        playChessSound('move');
         renderPgnReplayBody();
       })
     );
@@ -1417,6 +1612,14 @@
                 return;
               }
               watchState.ply++;
+              const nextSan = watchState.parsedPgn.frames[watchState.ply].san || '';
+              playChessSound(
+                nextSan.indexOf('+') !== -1 || nextSan.indexOf('#') !== -1
+                  ? 'check'
+                  : nextSan.indexOf('x') !== -1
+                  ? 'capture'
+                  : 'move'
+              );
               renderPgnReplayBody();
             }, 900);
             renderPgnReplayBody();
@@ -1430,6 +1633,14 @@
       makeNavBtn('▶', 'Next move (Right Arrow)', watchState.ply >= maxPly, function () {
         stopWatchAutoplay();
         watchState.ply = Math.min(maxPly, watchState.ply + 1);
+        const nextSan = watchState.parsedPgn.frames[watchState.ply].san || '';
+        playChessSound(
+          nextSan.indexOf('+') !== -1 || nextSan.indexOf('#') !== -1
+            ? 'check'
+            : nextSan.indexOf('x') !== -1
+            ? 'capture'
+            : 'move'
+        );
         renderPgnReplayBody();
       })
     );
@@ -1501,16 +1712,150 @@
     elWatchModalBody.appendChild(layout);
   }
 
+  // -------------------------------------------------------------------------
+  // Player Profile Card Modal
+  // -------------------------------------------------------------------------
+  function openProfileModal(playerName) {
+    profileModalPlayer = playerName;
+    renderProfileModal();
+  }
+
+  function closeProfileModal() {
+    profileModalPlayer = null;
+    elProfileModalBackdrop.hidden = true;
+  }
+
+  function renderProfileModal() {
+    if (!profileModalPlayer) {
+      elProfileModalBackdrop.hidden = true;
+      return;
+    }
+    const computed = Engine.computeStandings(state);
+    const standing = computed.standings.find(function (r) {
+      return r.player === profileModalPlayer;
+    });
+    const prof = Engine.computePlayerProfile(state, profileModalPlayer);
+    if (!standing) return;
+
+    elProfileModalHead.textContent = '';
+    const src = Data.PLAYER_AVATARS && Data.PLAYER_AVATARS[profileModalPlayer];
+    if (src) {
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = profileModalPlayer;
+      img.className = 'profile-hero-avatar';
+      elProfileModalHead.appendChild(img);
+    }
+    const headText = el('div');
+    const h2 = el('h2', null, profileModalPlayer);
+    h2.id = 'profile-modal-title';
+    headText.appendChild(h2);
+    const rankStr = standing.isTiedRank ? 'T-' + standing.rank : '#' + standing.rank;
+    const subParts = [
+      'Rank ' + rankStr,
+      Engine.formatPoints(standing.points) + (standing.points === 1 ? ' pt' : ' pts'),
+      'Bye in R' + prof.byeRound,
+    ];
+    if (prof.winStreak >= 2) subParts.push('🔥 ' + prof.winStreak + '-win streak');
+    headText.appendChild(el('p', 'modal-sub', subParts.join(' · ')));
+    elProfileModalHead.appendChild(headText);
+
+    elProfileModalBody.textContent = '';
+
+    // Stats strip: As White / As Black / Form
+    const statsGrid = el('div', 'profile-stats-grid');
+
+    const wBox = el('div', 'profile-stat-box');
+    wBox.appendChild(el('span', 'profile-stat-label', 'As White ⬜'));
+    wBox.appendChild(
+      el('span', 'profile-stat-val', Engine.formatPoints(prof.whitePts) + ' / ' + prof.whitePlayed)
+    );
+
+    const bBox = el('div', 'profile-stat-box');
+    bBox.appendChild(el('span', 'profile-stat-label', 'As Black ⬛'));
+    bBox.appendChild(
+      el('span', 'profile-stat-val', Engine.formatPoints(prof.blackPts) + ' / ' + prof.blackPlayed)
+    );
+
+    const fBox = el('div', 'profile-stat-box');
+    fBox.appendChild(el('span', 'profile-stat-label', 'Recent Form'));
+    if (prof.form.length === 0) {
+      fBox.appendChild(el('span', 'profile-stat-val', '—'));
+    } else {
+      const strip = el('div', 'form-strip');
+      prof.form.forEach(function (ch) {
+        strip.appendChild(el('span', 'form-dot is-' + ch, ch));
+      });
+      fBox.appendChild(strip);
+    }
+
+    statsGrid.appendChild(wBox);
+    statsGrid.appendChild(bBox);
+    statsGrid.appendChild(fBox);
+    elProfileModalBody.appendChild(statsGrid);
+
+    // 6-match schedule list
+    const listWrap = el('div', 'access-list');
+    prof.schedule.forEach(function (item) {
+      const row = el('div', 'profile-match-row');
+      const left = el('div', 'profile-match-left');
+      left.appendChild(el('span', 'recent-round-tag', 'R' + item.round));
+      left.appendChild(el('i', 'sq ' + (item.color === 'white' ? 'sq-w' : 'sq-b')));
+      const oppAv = makeAvatar(item.opponent, 'avatar-sm');
+      if (oppAv) left.appendChild(oppAv);
+      left.appendChild(el('span', 'recent-pairing', 'vs ' + item.opponent));
+
+      const right = el('div', 'profile-match-right');
+      if (item.score !== null) {
+        const badgeCh = item.score === 1 ? 'W' : item.score === 0.5 ? 'D' : 'L';
+        right.appendChild(el('span', 'form-dot is-' + badgeCh, badgeCh));
+      } else {
+        right.appendChild(el('span', 'tb-sub', 'Pending'));
+      }
+
+      const matchObj = Engine.MATCH_BY_ID[item.matchId];
+      const entry = state.matches[item.matchId];
+      const watchCtrl = buildWatchControl(matchObj, entry);
+      if (watchCtrl) {
+        watchCtrl.addEventListener('click', function () {
+          closeProfileModal();
+        });
+        right.appendChild(watchCtrl);
+      }
+
+      row.appendChild(left);
+      row.appendChild(right);
+      listWrap.appendChild(row);
+    });
+    elProfileModalBody.appendChild(listWrap);
+
+    elProfileModalBackdrop.hidden = false;
+  }
+
   function renderAll() {
     refreshSession();
     renderAuthChrome();
+    renderSoundButton();
     if (!currentSession) return;
     const computed = Engine.computeStandings(state);
+
+    // Celebrate with confetti & fanfare the moment the final 21st match completes!
+    if (
+      prevCompletedCount > 0 &&
+      prevCompletedCount < computed.totalMatches &&
+      computed.completedMatches === computed.totalMatches
+    ) {
+      launchConfetti();
+      playChessSound('fanfare');
+    }
+    prevCompletedCount = computed.completedMatches;
+
     renderStandings(computed);
     renderSchedule();
     renderCrosstable(computed);
     renderRules();
     if (modalMatchId) renderMatchModal();
+    if (profileModalPlayer) renderProfileModal();
   }
 
   // -------------------------------------------------------------------------
@@ -2260,10 +2605,47 @@
     if (e.target === elResetModalBackdrop) elResetModalBackdrop.hidden = true;
   });
 
+  if (elBtnSound) {
+    elBtnSound.addEventListener('click', function () {
+      soundEnabled = !soundEnabled;
+      try {
+        window.localStorage.setItem(SOUND_KEY, soundEnabled ? '1' : '0');
+      } catch (_) {}
+      renderSoundButton();
+      if (soundEnabled) playChessSound('move');
+    });
+  }
+
+  document.getElementById('profile-modal-close').addEventListener('click', closeProfileModal);
+  elProfileModalBackdrop.addEventListener('click', function (e) {
+    if (e.target === elProfileModalBackdrop) closeProfileModal();
+  });
+
+  // Playful Easter egg on Sign-In knight badge
+  const loginKnight = document.querySelector('.login-kicker .brand-mark');
+  if (loginKnight) {
+    const CHESS_QUOTES = [
+      '“When you see a good move, look for a better one.” — Emanuel Lasker',
+      '“Tactics flow from a superior position.” — Bobby Fischer',
+      '“Every chess master was once a beginner.” — Irving Chernev',
+      '“Passed pawns must be pushed!” — Aron Nimzowitsch',
+      '“The blunders are all there on the board, waiting to be made.” — Tartakower',
+    ];
+    loginKnight.addEventListener('click', function () {
+      playChessSound('move');
+      knightClicks++;
+      if (knightClicks >= 3) {
+        const q = CHESS_QUOTES[(knightClicks - 3) % CHESS_QUOTES.length];
+        showToast(q, 'success');
+      }
+    });
+  }
+
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       closeMatchModal();
       closeWatchModal();
+      closeProfileModal();
       closeAccessModal();
       closeSyncModal();
       elResetModalBackdrop.hidden = true;

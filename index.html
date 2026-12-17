@@ -69,6 +69,7 @@
 
           <div class="topbar-tools">
             <span id="session-badge" class="session-badge"></span>
+            <button type="button" id="btn-sound" class="tool-btn sound-btn" title="Toggle chess sound effects" aria-label="Toggle chess sound effects">🔊</button>
             <button type="button" id="btn-access" class="tool-btn tool-btn-accent" hidden>Access</button>
             <button type="button" id="btn-reset" class="tool-btn tool-btn-danger" hidden>Reset</button>
             <button type="button" id="btn-signout" class="tool-btn">Sign out</button>
@@ -297,6 +298,19 @@
           <button type="button" id="btn-approve-sync" class="primary-btn" hidden>Approve &amp; Lock</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Player Profile Card Modal -->
+  <div id="profile-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal modal-profile" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="modal-head">
+        <div id="profile-modal-head" class="profile-head-info">
+          <h2 id="profile-modal-title">Player</h2>
+        </div>
+        <button type="button" id="profile-modal-close" class="close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div id="profile-modal-body" class="modal-body"></div>
     </div>
   </div>
 
