@@ -1,0 +1,8 @@
+# Never push private SQL codes, local test scripts, or Vercel local link to public GitHub!
+supabase-setup.sql
+test-engine.js
+.vercel
+.DS_Store
+Thumbs.db
+
+.vercel
