@@ -61,8 +61,7 @@
   const elBtnSyncChessCom = document.getElementById('btn-sync-chesscom');
 
   const elProfileModalBackdrop = document.getElementById('profile-modal-backdrop');
-  const elProfileModalHead = document.getElementById('profile-modal-head');
-  const elProfileModalBody = document.getElementById('profile-modal-body');
+  const elProfileModalShell = document.getElementById('profile-modal-shell');
 
   const elSyncModalBackdrop = document.getElementById('sync-modal-backdrop');
   const elSyncModalStatus = document.getElementById('sync-modal-status');
@@ -1856,65 +1855,151 @@
     const prof = Engine.computePlayerProfile(state, profileModalPlayer);
     if (!standing) return;
 
-    elProfileModalHead.textContent = '';
+    elProfileModalShell.textContent = '';
+
+    // 1. Dark Sculpted Hero Card (Points | Ringed Portrait | Rank + Twin White/Black Pills)
+    const hero = el('div', 'profile-hero-card');
+
+    const closeBtn = el('button', 'profile-close-circle', '‹');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'Close player card');
+    closeBtn.addEventListener('click', closeProfileModal);
+    hero.appendChild(closeBtn);
+
+    if (standing.rank === 1 && standing.points > 0) {
+      hero.appendChild(el('span', 'profile-hero-crown', '♛ Leader'));
+    } else if (prof.winStreak >= 2) {
+      hero.appendChild(el('span', 'profile-hero-crown', '🔥 ' + prof.winStreak + ' Streak'));
+    }
+
+    const trio = el('div', 'profile-top-trio');
+
+    const ptsMetric = el('div', 'profile-metric');
+    ptsMetric.appendChild(el('span', 'profile-metric-val', Engine.formatPoints(standing.points)));
+    ptsMetric.appendChild(el('span', 'profile-metric-lbl', 'points'));
+
+    const ring = el('div', 'profile-avatar-ring');
     const src = Data.PLAYER_AVATARS && Data.PLAYER_AVATARS[profileModalPlayer];
     if (src) {
       const img = document.createElement('img');
       img.src = src;
       img.alt = profileModalPlayer;
-      img.className = 'profile-hero-avatar';
-      elProfileModalHead.appendChild(img);
+      ring.appendChild(img);
     }
-    const headText = el('div');
+
+    const rankMetric = el('div', 'profile-metric');
+    const rankStr = standing.isTiedRank ? 'T-' + standing.rank : '#' + standing.rank;
+    rankMetric.appendChild(el('span', 'profile-metric-val', rankStr));
+    rankMetric.appendChild(el('span', 'profile-metric-lbl', 'rank'));
+
+    trio.appendChild(ptsMetric);
+    trio.appendChild(ring);
+    trio.appendChild(rankMetric);
+    hero.appendChild(trio);
+
+    const titleRow = el('div', 'profile-title-row');
     const h2 = el('h2', null, profileModalPlayer);
     h2.id = 'profile-modal-title';
-    headText.appendChild(h2);
-    const rankStr = standing.isTiedRank ? 'T-' + standing.rank : '#' + standing.rank;
-    const subParts = [
-      'Rank ' + rankStr,
-      Engine.formatPoints(standing.points) + (standing.points === 1 ? ' pt' : ' pts'),
-      'Bye in R' + prof.byeRound,
-    ];
-    if (prof.winStreak >= 2) subParts.push('🔥 ' + prof.winStreak + '-win streak');
-    headText.appendChild(el('p', 'modal-sub', subParts.join(' · ')));
-    elProfileModalHead.appendChild(headText);
+    titleRow.appendChild(h2);
+    const isEditorPlayer = Engine.DEFAULT_EDITORS.indexOf(profileModalPlayer) !== -1;
+    if (isEditorPlayer) {
+      const check = el('span', 'profile-verified', '✓');
+      check.title = 'Editor · Participant';
+      titleRow.appendChild(check);
+    }
+    hero.appendChild(titleRow);
 
-    elProfileModalBody.textContent = '';
+    const bioText =
+      (isEditorPlayer ? 'Editor · Participant' : 'Participant') +
+      ' | ' +
+      standing.wins +
+      'W · ' +
+      standing.draws +
+      'D · ' +
+      standing.losses +
+      'L | Bye R' +
+      prof.byeRound;
+    hero.appendChild(el('p', 'profile-bio', bioText));
 
-    // Stats strip: As White / As Black / Form
-    const statsGrid = el('div', 'profile-stats-grid');
-
-    const wBox = el('div', 'profile-stat-box');
-    wBox.appendChild(el('span', 'profile-stat-label', 'As White ⬜'));
-    wBox.appendChild(
-      el('span', 'profile-stat-val', Engine.formatPoints(prof.whitePts) + ' / ' + prof.whitePlayed)
+    const pillRow = el('div', 'profile-pill-row');
+    const whitePill = el('span', 'profile-outline-pill');
+    whitePill.appendChild(el('i', 'sq sq-w'));
+    whitePill.appendChild(
+      document.createTextNode('White ' + Engine.formatPoints(prof.whitePts) + '/' + prof.whitePlayed)
     );
-
-    const bBox = el('div', 'profile-stat-box');
-    bBox.appendChild(el('span', 'profile-stat-label', 'As Black ⬛'));
-    bBox.appendChild(
-      el('span', 'profile-stat-val', Engine.formatPoints(prof.blackPts) + ' / ' + prof.blackPlayed)
+    const blackPill = el('span', 'profile-outline-pill');
+    blackPill.appendChild(el('i', 'sq sq-b'));
+    blackPill.appendChild(
+      document.createTextNode('Black ' + Engine.formatPoints(prof.blackPts) + '/' + prof.blackPlayed)
     );
+    pillRow.appendChild(whitePill);
+    pillRow.appendChild(blackPill);
+    hero.appendChild(pillRow);
 
-    const fBox = el('div', 'profile-stat-box');
-    fBox.appendChild(el('span', 'profile-stat-label', 'Recent Form'));
+    elProfileModalShell.appendChild(hero);
+
+    // 2. Two-Column High-Contrast Bento Row (Ivory Form Card + Sage Next-Match Card)
+    const bentoRow = el('div', 'profile-bento-row');
+
+    // Left Bento: Light Ivory Form & Score Rate
+    const formTile = el('div', 'bento-tile bento-tile-ivory');
+    formTile.appendChild(el('span', 'bento-kicker', 'Recent Form'));
     if (prof.form.length === 0) {
-      fBox.appendChild(el('span', 'profile-stat-val', '—'));
+      formTile.appendChild(el('span', 'bento-next-sub', 'No games played yet'));
     } else {
       const strip = el('div', 'form-strip');
       prof.form.forEach(function (ch) {
         strip.appendChild(el('span', 'form-dot is-' + ch, ch));
       });
-      fBox.appendChild(strip);
+      formTile.appendChild(strip);
+    }
+    const pct =
+      standing.played > 0 ? Math.round((standing.points / standing.played) * 100) + '% score' : '0/6 played';
+    formTile.appendChild(el('span', 'bento-dark-pill', pct));
+
+    // Right Bento: Sage Next Match Spotlight
+    const nextTile = el('div', 'bento-tile bento-tile-sage');
+    const nextMatch = prof.schedule.find(function (item) {
+      return item.score === null;
+    });
+
+    if (nextMatch) {
+      nextTile.appendChild(el('span', 'bento-kicker', 'Next Match'));
+      const oppBox = el('div', 'bento-next-opp');
+      const oppSrc = Data.PLAYER_AVATARS && Data.PLAYER_AVATARS[nextMatch.opponent];
+      if (oppSrc) {
+        const oImg = document.createElement('img');
+        oImg.src = oppSrc;
+        oImg.alt = nextMatch.opponent;
+        oppBox.appendChild(oImg);
+      }
+      const oText = el('div');
+      oText.appendChild(el('div', 'bento-next-name', nextMatch.opponent));
+      oText.appendChild(
+        el('div', 'bento-next-sub', nextMatch.color === 'white' ? 'Plays White ⬜' : 'Plays Black ⬛')
+      );
+      oppBox.appendChild(oText);
+      nextTile.appendChild(oppBox);
+      nextTile.appendChild(el('span', 'bento-green-pill', 'Round ' + nextMatch.round));
+    } else {
+      nextTile.appendChild(el('span', 'bento-kicker', 'Status'));
+      nextTile.appendChild(el('div', 'bento-next-name', 'All 6 Complete'));
+      nextTile.appendChild(
+        el('span', 'bento-green-pill', Engine.formatPoints(standing.points) + ' / 6 pts')
+      );
     }
 
-    statsGrid.appendChild(wBox);
-    statsGrid.appendChild(bBox);
-    statsGrid.appendChild(fBox);
-    elProfileModalBody.appendChild(statsGrid);
+    bentoRow.appendChild(formTile);
+    bentoRow.appendChild(nextTile);
+    elProfileModalShell.appendChild(bentoRow);
 
-    // 6-match schedule list
-    const listWrap = el('div', 'access-list');
+    // 3. Full-Width Schedule Bento Card
+    const schedCard = el('div', 'bento-schedule-card');
+    const schedHead = el('div', 'bento-schedule-head');
+    schedHead.appendChild(el('span', null, 'Tournament Schedule'));
+    schedHead.appendChild(el('span', null, standing.played + '/6 played'));
+    schedCard.appendChild(schedHead);
+
     prof.schedule.forEach(function (item) {
       const row = el('div', 'profile-match-row');
       const left = el('div', 'profile-match-left');
@@ -1944,10 +2029,10 @@
 
       row.appendChild(left);
       row.appendChild(right);
-      listWrap.appendChild(row);
+      schedCard.appendChild(row);
     });
-    elProfileModalBody.appendChild(listWrap);
 
+    elProfileModalShell.appendChild(schedCard);
     elProfileModalBackdrop.hidden = false;
   }
 
@@ -2746,6 +2831,7 @@
       btn.classList.contains('player-name-btn') ||
       btn.classList.contains('ct-btn') ||
       btn.classList.contains('close-btn') ||
+      btn.classList.contains('profile-close-circle') ||
       btn.id === 'btn-access' ||
       btn.id === 'btn-sync-chesscom'
     ) {
@@ -2765,7 +2851,6 @@
     });
   }
 
-  document.getElementById('profile-modal-close').addEventListener('click', closeProfileModal);
   elProfileModalBackdrop.addEventListener('click', function (e) {
     if (e.target === elProfileModalBackdrop) closeProfileModal();
   });
