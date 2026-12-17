@@ -14,7 +14,7 @@
   const PLAYER_AVATARS = {
     Arizona: 'avatars/arizona.jpg',
     Wisteria: 'avatars/wisteria.jpg',
-    Maro: 'avatars/maro.jpg',
+    Maro: 'avatars/maro.jpg?v=2',
     Dark: 'avatars/dark.jpg',
     Sero: 'avatars/sero.jpg',
     Doma: 'avatars/doma.jpg',
