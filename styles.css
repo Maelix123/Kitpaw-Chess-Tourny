@@ -921,7 +921,8 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .sync-preview-wrap {
@@ -1851,6 +1852,7 @@ a:focus-visible {
 }
 
 .modal-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1892,11 +1894,19 @@ a:focus-visible {
 }
 
 .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-body > * {
+  flex-shrink: 0;
 }
 
 .modal-text {
@@ -1906,6 +1916,7 @@ a:focus-visible {
 }
 
 .modal-foot {
+  flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
