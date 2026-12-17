@@ -271,68 +271,124 @@
     elBtnSound.title = soundEnabled ? 'Mute chess sounds' : 'Unmute chess sounds';
   }
 
+  function getAudioContext() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtx) audioCtx = new AudioCtx();
+    return audioCtx;
+  }
+
+  function unlockAudio() {
+    try {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function synthChessSound(ctx, kind) {
+    const now = ctx.currentTime + 0.005;
+
+    if (kind === 'move' || kind === 'capture') {
+      const isCapture = kind === 'capture';
+
+      // Layer 1: Crisp wooden click transient (bandpass-filtered noise burst)
+      const dur = isCapture ? 0.055 : 0.04;
+      const bufSize = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        const env = Math.pow(1 - i / bufSize, 2.2);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(isCapture ? 950 : 1450, now);
+      filter.Q.setValueAtTime(1.6, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(isCapture ? 0.85 : 0.65, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + dur + 0.01);
+
+      // Layer 2: Resonant wooden board body thock
+      const osc = ctx.createOscillator();
+      const oGain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isCapture ? 240 : 340, now);
+      osc.frequency.exponentialRampToValueAtTime(isCapture ? 72 : 105, now + 0.085);
+      oGain.gain.setValueAtTime(isCapture ? 0.65 : 0.5, now);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+      osc.connect(oGain);
+      oGain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+      return;
+    }
+
+    if (kind === 'check') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(740, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+      gain.gain.setValueAtTime(0.38, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+      return;
+    }
+
+    if (kind === 'win' || kind === 'draw' || kind === 'fanfare') {
+      const notes =
+        kind === 'fanfare'
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : kind === 'win'
+          ? [440, 587.33]
+          : [392, 349.23];
+      notes.forEach(function (freq, i) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t = now + i * 0.085;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.32, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+    }
+  }
+
   function playChessSound(kind) {
     if (!soundEnabled) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!audioCtx) audioCtx = new AudioCtx();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const now = audioCtx.currentTime;
-
-      if (kind === 'move' || kind === 'capture') {
-        // Tactile wooden chess piece thock
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        const startFreq = kind === 'capture' ? 210 : 320;
-        const endFreq = kind === 'capture' ? 68 : 110;
-        osc.frequency.setValueAtTime(startFreq, now);
-        osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.065);
-        gain.gain.setValueAtTime(0.16, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.08);
-        return;
-      }
-
-      if (kind === 'check') {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(660, now);
-        osc.frequency.exponentialRampToValueAtTime(520, now + 0.11);
-        gain.gain.setValueAtTime(0.11, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.13);
-        return;
-      }
-
-      if (kind === 'win' || kind === 'draw' || kind === 'fanfare') {
-        const notes =
-          kind === 'fanfare'
-            ? [523.25, 659.25, 783.99, 1046.5]
-            : kind === 'win'
-            ? [440, 554.37]
-            : [392, 392];
-        notes.forEach(function (freq, i) {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          const t = now + i * 0.085;
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, t);
-          gain.gain.setValueAtTime(0.1, t);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(t);
-          osc.stop(t + 0.25);
-        });
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        ctx
+          .resume()
+          .then(function () {
+            synthChessSound(ctx, kind);
+          })
+          .catch(function () {});
+      } else {
+        synthChessSound(ctx, kind);
       }
     } catch (_) {
       // Ignore audio errors on restricted devices
@@ -1682,6 +1738,14 @@
       wBtn.addEventListener('click', function () {
         stopWatchAutoplay();
         watchState.ply = wPly;
+        const san = parsed.moves[i] || '';
+        playChessSound(
+          san.indexOf('+') !== -1 || san.indexOf('#') !== -1
+            ? 'check'
+            : san.indexOf('x') !== -1
+            ? 'capture'
+            : 'move'
+        );
         renderPgnReplayBody();
       });
       grid.appendChild(wBtn);
@@ -1697,6 +1761,14 @@
         bBtn.addEventListener('click', function () {
           stopWatchAutoplay();
           watchState.ply = bPly;
+          const san = parsed.moves[i + 1] || '';
+          playChessSound(
+            san.indexOf('+') !== -1 || san.indexOf('#') !== -1
+              ? 'check'
+              : san.indexOf('x') !== -1
+              ? 'capture'
+              : 'move'
+          );
           renderPgnReplayBody();
         });
         grid.appendChild(bBtn);
@@ -2605,6 +2677,9 @@
     if (e.target === elResetModalBackdrop) elResetModalBackdrop.hidden = true;
   });
 
+  document.addEventListener('pointerdown', unlockAudio, { once: true });
+  document.addEventListener('keydown', unlockAudio, { once: true });
+
   if (elBtnSound) {
     elBtnSound.addEventListener('click', function () {
       soundEnabled = !soundEnabled;
@@ -2653,13 +2728,26 @@
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         stopWatchAutoplay();
-        watchState.ply = Math.min(watchState.parsedPgn.frames.length - 1, watchState.ply + 1);
-        renderPgnReplayBody();
+        if (watchState.ply < watchState.parsedPgn.frames.length - 1) {
+          watchState.ply++;
+          const san = watchState.parsedPgn.frames[watchState.ply].san || '';
+          playChessSound(
+            san.indexOf('+') !== -1 || san.indexOf('#') !== -1
+              ? 'check'
+              : san.indexOf('x') !== -1
+              ? 'capture'
+              : 'move'
+          );
+          renderPgnReplayBody();
+        }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         stopWatchAutoplay();
-        watchState.ply = Math.max(0, watchState.ply - 1);
-        renderPgnReplayBody();
+        if (watchState.ply > 0) {
+          watchState.ply--;
+          playChessSound('move');
+          renderPgnReplayBody();
+        }
       }
     }
   });
