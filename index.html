@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>7-Player Chess Tournament</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Studio-Lit Code Sign-In Stage -->
+  <div id="login-screen" class="login-screen" hidden>
+    <div class="login-stage">
+      <div class="login-hero">
+        <div class="login-kicker">
+          <span class="brand-mark" aria-hidden="true">♞</span>
+          <span>7-Player Chess Cup</span>
+        </div>
+        <h1 class="login-headline">Play sharp.<br />Climb the board.</h1>
+        <p class="login-copy">
+          Single round-robin tournament — 7 rounds, 21 matches, 10+0 rapid, live standings, and Chess.com game replays.
+        </p>
+        <div id="login-roster-strip" class="roster-avatars" aria-label="Tournament participants"></div>
+      </div>
+
+      <div class="login-card">
+        <h2>Sign in</h2>
+        <p class="login-sub">Enter your participant, editor, or visitor access code.</p>
+
+        <form id="login-form" class="login-form" autocomplete="off">
+          <label for="login-code-input" class="modal-label">Access code</label>
+          <input
+            type="text"
+            id="login-code-input"
+            class="inline-input login-input"
+            placeholder="Name - 1234"
+            spellcheck="false"
+            autocomplete="off"
+            required
+          />
+          <p id="login-error" class="inline-err" hidden></p>
+          <button type="submit" id="login-submit-btn" class="ivory-btn login-submit">Enter tournament <span aria-hidden="true">›</span></button>
+          <div id="local-setup-box" class="local-setup-box" hidden>
+            <p class="host-hint">Supabase not connected in <code>config.js</code> yet.</p>
+            <button type="button" id="btn-local-preview" class="tool-btn">Preview locally (offline)</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Floating Stage (shown after sign-in) -->
+  <div id="app-shell" class="stage-outer" hidden>
+    <div class="stage-frame">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <nav class="tabs" id="primary-tabs" role="tablist" aria-label="Tournament views">
+            <span id="tab-slider" class="tab-slider" aria-hidden="true"></span>
+            <button type="button" class="tab is-active" role="tab" id="tab-standings" aria-selected="true" aria-controls="panel-standings" data-tab="standings">Standings</button>
+            <button type="button" class="tab" role="tab" id="tab-schedule" aria-selected="false" aria-controls="panel-schedule" data-tab="schedule">Matches</button>
+            <button type="button" class="tab" role="tab" id="tab-crosstable" aria-selected="false" aria-controls="panel-crosstable" data-tab="crosstable">Crosstable</button>
+            <button type="button" class="tab" role="tab" id="tab-rules" aria-selected="false" aria-controls="panel-rules" data-tab="rules">Rules</button>
+          </nav>
+
+          <div class="topbar-tools">
+            <span id="session-badge" class="session-badge"></span>
+            <button type="button" id="btn-access" class="tool-btn tool-btn-accent" hidden>Access</button>
+            <button type="button" id="btn-reset" class="tool-btn tool-btn-danger" hidden>Reset</button>
+            <button type="button" id="btn-signout" class="tool-btn">Sign out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="container">
+        <!-- 1. STANDINGS -->
+        <section id="panel-standings" class="panel" role="tabpanel" aria-labelledby="tab-standings">
+          <!-- Spotlight Stage: Roster Hero (0/21) -> Live Top-3 Podium (>=1/21) -->
+          <div id="podium-stage" class="podium-stage"></div>
+
+          <div class="panel-head">
+            <div>
+              <h1>Live Standings</h1>
+              <p class="panel-sub">Points first, then Head-to-Head, then 3+2 Blitz Playoff.</p>
+            </div>
+            <button type="button" id="btn-go-matches" class="ivory-btn">Enter results <span aria-hidden="true">›</span></button>
+          </div>
+
+          <div id="standings-note" class="status-note" hidden></div>
+
+          <div class="board-box">
+            <div class="scroll-x">
+              <table class="standings-table" aria-label="Live Standings">
+                <thead>
+                  <tr>
+                    <th class="c-rank">#</th>
+                    <th class="c-player">Participant</th>
+                    <th class="c-stat">Played</th>
+                    <th class="c-stat">W</th>
+                    <th class="c-stat">D</th>
+                    <th class="c-stat">L</th>
+                    <th class="c-pts">Points</th>
+                    <th class="c-tb">Tiebreak</th>
+                  </tr>
+                </thead>
+                <tbody id="standings-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="standings-games-wrap" class="recent-games" hidden>
+            <h2 class="sub-head">Watch Recorded Games</h2>
+            <div id="standings-games-list" class="board-box"></div>
+          </div>
+        </section>
+
+        <!-- 2. MATCHES (ROUNDS 1-7) -->
+        <section id="panel-schedule" class="panel" role="tabpanel" aria-labelledby="tab-schedule" hidden>
+          <div class="panel-head">
+            <div>
+              <h1>Matches</h1>
+              <p class="panel-sub">White sends the challenge manually. Click a score or sync finished Chess.com games.</p>
+            </div>
+            <div class="matches-head-tools">
+              <button type="button" id="btn-sync-chesscom" class="watch-btn" hidden>↻ Sync Chess.com</button>
+              <div id="round-filter-bar" class="round-pills" role="group" aria-label="Filter by round"></div>
+            </div>
+          </div>
+
+          <div id="schedule-rounds-container" class="rounds-list"></div>
+        </section>
+
+        <!-- 3. CROSSTABLE -->
+        <section id="panel-crosstable" class="panel" role="tabpanel" aria-labelledby="tab-crosstable" hidden>
+          <div class="panel-head">
+            <div>
+              <h1>Crosstable</h1>
+              <p class="panel-sub">Head-to-head results across all 7 participants.</p>
+            </div>
+            <div class="sort-toggle" role="group" aria-label="Sort crosstable">
+              <button type="button" id="ct-sort-rank" class="sort-btn is-active" aria-pressed="true">By Rank</button>
+              <button type="button" id="ct-sort-roster" class="sort-btn" aria-pressed="false">By Roster</button>
+            </div>
+          </div>
+
+          <div class="board-box">
+            <div class="scroll-x">
+              <table class="crosstable" id="crosstable-table" aria-label="Head-to-Head Crosstable"></table>
+            </div>
+            <div class="table-footer">
+              <span id="crosstable-hint">Click any cell to edit result or game link.</span>
+              <span class="footer-key"><i class="sq sq-w"></i>White <i class="sq sq-b"></i>Black</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. RULES -->
+        <section id="panel-rules" class="panel" role="tabpanel" aria-labelledby="tab-rules" hidden>
+          <div class="panel-head">
+            <div>
+              <h1>Rules &amp; Format</h1>
+              <p class="panel-sub">Official regulations for all 7 rounds.</p>
+            </div>
+            <button type="button" id="btn-toggle-rules" class="tool-btn">Collapse all</button>
+          </div>
+
+          <div id="rules-list" class="rules-list"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Host Access Codes & Editor Manager Modal -->
+  <div id="access-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="access-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="access-modal-title">Access Codes</h2>
+          <p id="access-editor-count" class="modal-sub">3 / 3 editors selected</p>
+        </div>
+        <button type="button" id="access-modal-close" class="close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-text">
+          Share each participant's personal code. Only the <strong>3 selected editors</strong> can enter or change match results; all other participants and visitors are view-only.
+        </p>
+
+        <div id="access-players-list" class="access-list"></div>
+
+        <div class="host-code-box">
+          <div>
+            <span class="modal-label">Universal Visitor Code</span>
+            <p class="host-hint">Share with anyone outside the tournament to view standings and replays.</p>
+          </div>
+          <form id="visitor-code-form" class="host-code-form">
+            <input type="text" id="visitor-code-input" class="inline-input code-mono" spellcheck="false" aria-label="Universal Visitor Code" />
+            <button type="submit" class="tool-btn">Update</button>
+            <button type="button" id="btn-copy-visitor" class="tool-btn">Copy</button>
+          </form>
+        </div>
+
+        <div class="host-code-box">
+          <div>
+            <span class="modal-label">Private Host Code</span>
+            <p class="host-hint">Keep this private — it manages editor permissions and codes.</p>
+          </div>
+          <form id="host-code-form" class="host-code-form">
+            <input type="text" id="host-code-input" class="inline-input code-mono" spellcheck="false" aria-label="Private Host Code" />
+            <button type="submit" class="tool-btn">Update</button>
+            <button type="button" id="btn-copy-host" class="tool-btn">Copy</button>
+          </form>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="btn-copy-all-codes" class="tool-btn">Copy all codes</button>
+        <button type="button" id="access-done-btn" class="ivory-btn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match Edit / View Modal -->
+  <div id="match-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="match-modal-title">
+      <div class="modal-head">
+        <h2 id="match-modal-title">Match</h2>
+        <button type="button" id="match-modal-close" class="close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div id="match-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Watch Game Modal (Chess.com Embed or Interactive PGN Replay) -->
+  <div id="watch-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal modal-watch" role="dialog" aria-modal="true" aria-labelledby="watch-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="watch-modal-title">Watch Match</h2>
+          <p id="watch-modal-sub" class="modal-sub"></p>
+        </div>
+        <div class="watch-head-actions">
+          <a id="watch-ext-link" class="watch-btn" target="_blank" rel="noopener noreferrer" hidden>Open on Chess.com ↗</a>
+          <button type="button" id="watch-modal-close" class="close-btn" aria-label="Close">&times;</button>
+        </div>
+      </div>
+      <div id="watch-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Chess.com Auto-Sync Modal (Editors & Host) -->
+  <div id="sync-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="sync-modal-title">Chess.com Auto-Sync</h2>
+          <p id="sync-modal-status" class="modal-sub">Pull finished Rapid tournament games automatically</p>
+        </div>
+        <button type="button" id="sync-modal-close" class="close-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="sync-config-form">
+        <div class="modal-body">
+          <p class="modal-text">
+            Only syncs <strong>Rapid</strong> games between exact scheduled <strong>White vs Black</strong> participants after the start time. Public games, outsider matches, and rematches after a match is recorded are automatically ignored.
+          </p>
+
+          <div class="host-code-box">
+            <div>
+              <label for="sync-start-input" class="modal-label">Tournament Start Date &amp; Time</label>
+              <p class="host-hint">Games finished before this time are ignored.</p>
+            </div>
+            <input type="datetime-local" id="sync-start-input" class="inline-input" required />
+          </div>
+
+          <div id="sync-usernames-list" class="access-list"></div>
+
+          <div id="sync-preview-wrap" class="sync-preview-wrap" hidden>
+            <div class="sync-preview-head">
+              <span class="modal-label">Found Games — Review &amp; Approve</span>
+              <span id="sync-preview-count" class="recent-round-tag"></span>
+            </div>
+            <div id="sync-preview-list" class="access-list"></div>
+          </div>
+
+          <div id="sync-ignored-bar" class="sync-ignored-bar" hidden>
+            <span id="sync-ignored-text" class="host-hint"></span>
+            <button type="button" id="btn-clear-ignored" class="tool-btn">Restore ignored</button>
+          </div>
+
+          <p id="sync-result-msg" class="modal-text" hidden></p>
+        </div>
+        <div class="modal-foot">
+          <button type="submit" class="tool-btn">Save usernames</button>
+          <button type="button" id="btn-run-sync" class="tool-btn tool-btn-accent">↻ Find games</button>
+          <button type="button" id="btn-approve-sync" class="primary-btn" hidden>Approve &amp; Lock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reset Confirmation Modal -->
+  <div id="reset-modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+      <div class="modal-head">
+        <h2 id="reset-modal-title">Reset tournament?</h2>
+        <button type="button" id="reset-modal-close" class="close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-text">This removes all saved scores and game links from this browser. Your access codes and editor selections are kept.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="reset-cancel-btn" class="tool-btn">Cancel</button>
+        <button type="button" id="reset-confirm-btn" class="danger-btn">Reset all</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <script defer src="config.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="replay.js"></script>
+  <script defer src="cloud.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
