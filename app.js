@@ -290,6 +290,51 @@
   function synthChessSound(ctx, kind) {
     const now = ctx.currentTime + 0.005;
 
+    if (kind === 'click' || kind === 'tab' || kind === 'open' || kind === 'close') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+
+      if (kind === 'click') {
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.032);
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.042);
+      } else if (kind === 'tab') {
+        osc.frequency.setValueAtTime(360, now);
+        osc.frequency.exponentialRampToValueAtTime(480, now + 0.055);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.072);
+      } else if (kind === 'open') {
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(540, now + 0.075);
+        gain.gain.setValueAtTime(0.26, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+      } else {
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.06);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.075);
+      }
+      return;
+    }
+
     if (kind === 'move' || kind === 'capture') {
       const isCapture = kind === 'capture';
 
@@ -1789,10 +1834,12 @@
   // -------------------------------------------------------------------------
   function openProfileModal(playerName) {
     profileModalPlayer = playerName;
+    playChessSound('open');
     renderProfileModal();
   }
 
   function closeProfileModal() {
+    if (profileModalPlayer) playChessSound('close');
     profileModalPlayer = null;
     elProfileModalBackdrop.hidden = true;
   }
@@ -1987,6 +2034,7 @@
 
     clearPanelAnimations();
     activeTab = tabName;
+    playChessSound('tab');
 
     document.querySelectorAll('.tab').forEach(function (btn) {
       const active = btn.dataset.tab === tabName;
@@ -2021,16 +2069,19 @@
 
   function openMatchModal(matchId) {
     modalMatchId = matchId;
+    playChessSound('open');
     renderMatchModal();
   }
 
   function closeMatchModal() {
+    if (modalMatchId) playChessSound('close');
     modalMatchId = null;
     elMatchModalBackdrop.hidden = true;
   }
 
   async function openAccessModal() {
     if (!canManageAccess()) return;
+    playChessSound('open');
     if (IS_CLOUD) {
       try {
         const remoteAccess = await Cloud.hostGetAccess(currentSession.code);
@@ -2232,6 +2283,7 @@
 
   function openSyncModal() {
     if (!canEdit()) return;
+    playChessSound('open');
     syncPendingCandidates = [];
     syncSelectedIds.clear();
     elSyncResultMsg.hidden = true;
@@ -2679,6 +2731,28 @@
 
   document.addEventListener('pointerdown', unlockAudio, { once: true });
   document.addEventListener('keydown', unlockAudio, { once: true });
+
+  // Subtle wooden click sound for general UI buttons (excludes controls with dedicated sounds)
+  document.addEventListener('click', function (e) {
+    const btn = e.target && e.target.closest ? e.target.closest('button, a.watch-btn, a.link-chip') : null;
+    if (!btn || btn.disabled) return;
+    if (
+      btn.id === 'btn-sound' ||
+      btn.classList.contains('tab') ||
+      btn.classList.contains('res-btn') ||
+      btn.classList.contains('clear-x') ||
+      btn.classList.contains('replay-btn') ||
+      btn.classList.contains('move-ply') ||
+      btn.classList.contains('player-name-btn') ||
+      btn.classList.contains('ct-btn') ||
+      btn.classList.contains('close-btn') ||
+      btn.id === 'btn-access' ||
+      btn.id === 'btn-sync-chesscom'
+    ) {
+      return;
+    }
+    playChessSound('click');
+  });
 
   if (elBtnSound) {
     elBtnSound.addEventListener('click', function () {
